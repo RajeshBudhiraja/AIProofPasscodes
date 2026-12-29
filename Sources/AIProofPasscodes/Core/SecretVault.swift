@@ -9,8 +9,12 @@ struct SecretRecord: Codable, Equatable {
     var hash: Data
     var iterations: Int
     var failures = 0
-    /// Uptime when the last failed attempt was made.
     var lastFailure: TimeInterval = 0
+
+    var attempts: FailedAttempts {
+        get { FailedAttempts(failures: failures, lastFailure: lastFailure) }
+        set { (failures, lastFailure) = (newValue.failures, newValue.lastFailure) }
+    }
 }
 
 enum VerifyResult: Equatable {
@@ -21,15 +25,10 @@ enum VerifyResult: Equatable {
 
 /// Creates and checks the stored secret, and slows down guessing.
 struct SecretVault: Sendable {
-    static let freeAttempts = 5
-    private static let waits: [TimeInterval] = [30, 60, 300, 900, 3600]
-
     let storage: any SecretStorage
+    var limit = AttemptLimit()
     var iterations = 600_000
-    /// Seconds since boot, including sleep. Unlike the date, the user cannot change it.
-    var uptime: @Sendable () -> TimeInterval = {
-        TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000
-    }
+    var uptime = Uptime.now
 
     func record() throws -> SecretRecord? {
         try storage.load().map { try JSONDecoder().decode(SecretRecord.self, from: $0) }
@@ -60,15 +59,11 @@ struct SecretVault: Sendable {
 
     /// Whole seconds until the next attempt is allowed.
     func secondsToWait() throws -> Int {
-        guard var record = try record(), record.failures >= Self.freeAttempts else { return 0 }
-        let now = uptime()
-        if now < record.lastFailure {
-            // The device restarted and uptime began again at zero: restart the wait.
-            record.lastFailure = now
-            try save(record)
-        }
-        let wait = Self.waits[min(record.failures - Self.freeAttempts, Self.waits.count - 1)]
-        return Int(max(0, wait - (now - record.lastFailure)).rounded(.up))
+        guard var record = try record() else { return 0 }
+        let saved = record
+        let seconds = record.attempts.secondsToWait(limit, now: uptime())
+        if record != saved { try save(record) }
+        return seconds
     }
 
     private func save(_ record: SecretRecord) throws {

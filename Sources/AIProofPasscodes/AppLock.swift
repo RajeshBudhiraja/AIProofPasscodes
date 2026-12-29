@@ -17,6 +17,8 @@ public final class AppLock {
         /// Flags in a new maze route, within 4 to 8. With a single length such as `4...4`,
         /// the route is finished at the last flag and needs no button. Saved routes keep their length.
         public var mazeLength = 4...8
+        /// Wrong tries before users have to wait, and how long.
+        public var attemptLimit = AttemptLimit()
         public var usesBiometrics = true
         public var shuffle = KeyShuffle.everyTap
         /// Shows each color as it is picked. Easier to follow, but anyone who can see the
@@ -27,6 +29,11 @@ public final class AppLock {
         /// When true, users must set up a secret before they can use the app.
         /// When false, the app stays open until `startSetup()` is called.
         public var isRequired = true
+        /// Hides the pads while the screen is recorded or mirrored, because a recording shows the
+        /// symbols. Turn it off only if your app covers the screen itself.
+        public var hidesWhileRecorded = true
+        /// Every text shown or spoken. Change it to translate or reword the lock.
+        public var text = LockText()
         /// The Keychain service name. Defaults to the app's bundle identifier.
         public var keychainService: String?
 
@@ -86,7 +93,7 @@ public final class AppLock {
         let service = configuration.keychainService ?? Bundle.main.bundleIdentifier ?? "AIProofPasscodes"
         self.init(
             configuration: configuration,
-            vault: SecretVault(storage: KeychainStorage(service: service)),
+            vault: SecretVault(storage: KeychainStorage(service: service), limit: configuration.attemptLimit),
             biometrics: .device
         )
     }
@@ -96,6 +103,7 @@ public final class AppLock {
         precondition((4...12).contains(configuration.passcodeLength), "passcodeLength must be 4 to 12")
         precondition((4...8).contains(configuration.colorsLength), "colorsLength must be 4 to 8")
         precondition(configuration.mazeLength.lowerBound >= 4 && configuration.mazeLength.upperBound <= 8, "mazeLength must be within 4 to 8")
+        precondition(configuration.attemptLimit.isValid, "freeTries must be at least 1 and waits can't be negative")
         self.configuration = configuration
         self.vault = vault
         self.biometrics = biometrics
@@ -236,7 +244,7 @@ public final class AppLock {
         guard biometricKind != nil else { return }
         offeredBiometrics = true
         let attempt = lockCount
-        if await biometrics.authenticate(), state == .locked, attempt == lockCount {
+        if await biometrics.authenticate(configuration.text.biometricsReason), state == .locked, attempt == lockCount {
             state = .unlocked
         }
     }

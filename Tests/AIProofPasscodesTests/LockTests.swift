@@ -120,6 +120,55 @@ struct LockTests {
         #expect(lock.secondsToWait == 0) // success cleared the count
     }
 
+    @Test func attemptLimitIsConfigurable() async throws {
+        let vault = SecretVault(
+            storage: storage, limit: AttemptLimit(freeTries: 2, waits: [10]), iterations: 10, uptime: { [clock] in clock.now }
+        )
+        try await vault.create(secret, method: .passcode)
+        #expect(try await vault.verify(wrong) == .mismatch)
+        #expect(try vault.secondsToWait() == 0)
+        #expect(try await vault.verify(wrong) == .mismatch)
+        #expect(try await vault.verify(secret) == .mustWait(seconds: 10))
+        clock.now += 10
+        #expect(try await vault.verify(wrong) == .mismatch)
+        #expect(try vault.secondsToWait() == 10) // the last wait repeats
+
+        #expect(AttemptLimit.none.wait(afterFailures: 1_000) == 0)
+    }
+
+    @Test func limiterCountsTriesForAppsWithTheirOwnCheck() {
+        func makeLimiter() -> AttemptLimiter {
+            AttemptLimiter(limit: AttemptLimit(freeTries: 3, waits: [30]), storage: storage, uptime: { [clock] in clock.now })
+        }
+        let limiter = makeLimiter()
+        for _ in 0..<2 {
+            let allowed = limiter.beginTry()
+            #expect(allowed)
+        }
+        // A secret that opens a decoy neither counts nor clears the two wrong ones.
+        for _ in 0..<5 {
+            let allowed = limiter.beginTry()
+            #expect(allowed)
+            limiter.undoTry()
+        }
+        #expect(limiter.secondsToWait == 0)
+        let third = limiter.beginTry()
+        #expect(third)
+        #expect(makeLimiter().secondsToWait == 30) // relaunch
+        let blocked = limiter.beginTry()
+        #expect(!blocked)
+        clock.now += 30
+        let afterWait = limiter.beginTry()
+        #expect(afterWait)
+        limiter.succeeded()
+        #expect(limiter.secondsToWait == 0)
+
+        storage.isBroken = true
+        let unreadable = limiter.beginTry()
+        #expect(!unreadable)
+        #expect(limiter.secondsToWait > 0)
+    }
+
     @Test func unreadableStorageStaysClosed() async {
         _ = await makeLocked()
         storage.isBroken = true
@@ -141,7 +190,7 @@ struct LockTests {
     @Test func biometricsUnlockAndAreOfferedOncePerLock() async {
         let prompts = TestClock()
         prompts.now = 0
-        let refusing = Biometrics(available: { .faceID }, authenticate: { prompts.now += 1; return false })
+        let refusing = Biometrics(available: { .faceID }, authenticate: { _ in prompts.now += 1; return false })
         let lock = await makeLocked(refusing)
         await lock.offerBiometrics()
         await lock.offerBiometrics()
@@ -150,13 +199,13 @@ struct LockTests {
         await lock.offerBiometrics()
         #expect(prompts.now == 2)
 
-        let accepting = makeLock(Biometrics(available: { .faceID }, authenticate: { true }))
+        let accepting = makeLock(Biometrics(available: { .faceID }, authenticate: { _ in true }))
         await accepting.offerBiometrics()
         #expect(accepting.state == .unlocked)
     }
 
     @Test func biometricsCannotConfirmAChange() async {
-        let lock = await makeLocked(Biometrics(available: { .faceID }, authenticate: { true }))
+        let lock = await makeLocked(Biometrics(available: { .faceID }, authenticate: { _ in true }))
         await lock.useBiometrics()
         lock.startSetup()
         #expect(lock.state == .confirming)

@@ -33,12 +33,12 @@ struct LockScreen: View {
                 SetupView(lock: lock)
             case .storageUnavailable:
                 ContentUnavailableView {
-                    Label("Can’t open the lock", systemImage: "exclamationmark.lock")
+                    Label(lock.configuration.text.unreadableTitle, systemImage: "exclamationmark.lock")
                 } description: {
-                    Text("Your saved unlock method could not be read.")
+                    Text(lock.configuration.text.unreadableMessage)
                 } actions: {
                     Button { lock.reload() } label: {
-                        Text("Try again").foregroundStyle(activity.theme.onTint)
+                        Text(lock.configuration.text.tryAgain).foregroundStyle(activity.theme.onTint)
                     }
                     .buttonStyle(.borderedProminent)
                 }
@@ -51,12 +51,9 @@ struct LockScreen: View {
 }
 
 /// Title and pad, side by side when the screen is wider than it is tall.
-/// Nothing can be entered while the screen is recorded or mirrored, because a recording shows the symbols.
 private struct EntryLayout<Header: View, Pad: View>: View {
     @ViewBuilder let header: Header
     @ViewBuilder let pad: Pad
-    @Environment(\.lockTheme) private var theme
-    @Environment(\.isSceneCaptured) private var isCaptured
 
     var body: some View {
         GeometryReader { proxy in
@@ -65,13 +62,7 @@ private struct EntryLayout<Header: View, Pad: View>: View {
             layout {
                 VStack(spacing: 12) { header }
                     .multilineTextAlignment(.center)
-                if isCaptured {
-                    Label("Your screen is being recorded or mirrored. Stop it to continue.", systemImage: "eye.slash")
-                        .foregroundStyle(theme.text)
-                        .padding()
-                } else {
-                    pad
-                }
+                pad
             }
             .padding()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -89,23 +80,22 @@ private struct UnlockView: View {
         let method = lock.method ?? .passcode
         EntryLayout {
             Image(systemName: "lock.fill").font(.title).foregroundStyle(theme.text)
-            Text(title(for: method)).font(theme.titleFont).foregroundStyle(theme.text)
+            Text(lock.configuration.text.unlock(method, confirming: lock.state == .confirming))
+                .font(theme.titleFont).foregroundStyle(theme.text)
             if let message, lock.secondsToWait == 0 {
                 Text(message).foregroundStyle(theme.error)
             }
             if let kind = lock.biometricKind {
-                Button("Use \(kind.name)", systemImage: kind.symbol) {
+                Button(lock.configuration.text.useBiometrics(kind.name), systemImage: kind.symbol) {
                     Task { await lock.useBiometrics() }
                 }
             }
             if lock.canCancelSetup {
-                Button("Cancel") { lock.cancelSetup() }
+                Button(lock.configuration.text.cancel) { lock.cancelSetup() }
             }
         } pad: {
             if lock.secondsToWait > 0 {
-                Text("Too many tries. Try again in \(Duration.seconds(lock.secondsToWait), format: .units(width: .wide)).")
-                    .foregroundStyle(theme.text)
-                    .multilineTextAlignment(.center)
+                WaitMessage(seconds: lock.secondsToWait, text: lock.configuration.text)
             } else {
                 SecretPad(
                     method: method,
@@ -126,21 +116,10 @@ private struct UnlockView: View {
         }
     }
 
-    private func title(for method: UnlockMethod) -> String {
-        switch (lock.state, method) {
-        case (.confirming, .passcode): "Enter your current passcode"
-        case (.confirming, .colors): "Tap your current colors"
-        case (.confirming, .maze): "Draw your current route"
-        case (_, .passcode): "Enter your passcode"
-        case (_, .colors): "Tap your colors in order"
-        case (_, .maze): "Draw your route"
-        }
-    }
-
     private func submit(_ symbols: [Int]) {
         Task {
             let result = await lock.submit(symbols)
-            message = result == .wrong ? "That’s not right. Try again." : nil
+            message = result == .wrong ? lock.configuration.text.wrong : nil
             attempt += 1
             if let message { AccessibilityNotification.Announcement(message).post() }
         }
@@ -151,6 +130,7 @@ private struct SetupView: View {
     let lock: AppLock
     @Environment(\.lockTheme) private var theme
     @State private var method: UnlockMethod?
+    private var text: LockText { lock.configuration.text }
     @State private var first: [Int]?
     @State private var attempt = 0
     @State private var message: String?
@@ -173,16 +153,16 @@ private struct SetupView: View {
         ScrollView {
             VStack(spacing: 16) {
                 Image(systemName: "lock.shield").font(.largeTitle).foregroundStyle(theme.text)
-                Text("Choose how to unlock").font(theme.titleFont).foregroundStyle(theme.text)
+                Text(text.chooseMethod).font(theme.titleFont).foregroundStyle(theme.text)
                 if lock.configuration.usesBiometrics {
-                    Text("Used when Face ID or Touch ID isn’t available.").foregroundStyle(theme.secondaryText)
+                    Text(text.biometricsFallback).foregroundStyle(theme.secondaryText)
                 }
                 ForEach(lock.configuration.methods, id: \.self) { option in
                     Button { method = option } label: {
                         HStack(spacing: 16) {
                             Image(systemName: option.image).font(.title2).frame(width: 36)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(option.title).fontWeight(.semibold)
+                                Text(text.name(option)).fontWeight(.semibold)
                                 Text(option.explanation(lock.configuration))
                                     .font(theme.captionFont).foregroundStyle(theme.secondaryText)
                             }
@@ -195,7 +175,7 @@ private struct SetupView: View {
                     .buttonStyle(.plain)
                 }
                 if lock.canCancelSetup {
-                    Button("Cancel") { lock.cancelSetup() }
+                    Button(lock.configuration.text.cancel) { lock.cancelSetup() }
                 }
             }
             .multilineTextAlignment(.leading)
@@ -210,7 +190,7 @@ private struct SetupView: View {
             Text(title(for: method)).font(theme.titleFont).foregroundStyle(theme.text)
             if let message { Text(message).foregroundStyle(theme.error) }
             if lock.configuration.methods.count > 1 || lock.canCancelSetup {
-                Button("Back") { goBack() }
+                Button(text.back) { goBack() }
             }
         } pad: {
             SecretPad(
@@ -227,12 +207,12 @@ private struct SetupView: View {
 
     private func title(for method: UnlockMethod) -> String {
         switch (method, first == nil) {
-        case (.passcode, true): "Create a passcode"
-        case (.passcode, false): "Enter it again"
-        case (.colors, true): "Tap \(lock.configuration.colorsLength) colors"
-        case (.colors, false): "Tap them again, in order"
-        case (.maze, true): "Pick \(lock.configuration.mazeLength.text) flags"
-        case (.maze, false): "Draw the same route again"
+        case (.passcode, true): text.createPasscode
+        case (.passcode, false): text.repeatPasscode
+        case (.colors, true): text.createColors(lock.configuration.colorsLength)
+        case (.colors, false): text.repeatColors
+        case (.maze, true): text.createMaze(lock.configuration.mazeLength)
+        case (.maze, false): text.repeatMaze
         }
     }
 
@@ -248,24 +228,24 @@ private struct SetupView: View {
         if let expected = first {
             if symbols == expected {
                 Task {
-                    if await !lock.save(symbols, method: method) { restart("Couldn’t save it. Try again.") }
+                    if await !lock.save(symbols, method: method) { restart(text.saveFailed) }
                 }
                 return
             }
-            restart("Those didn’t match. Start again.")
+            restart(text.mismatch)
         } else if method.isTooEasy(symbols) {
-            restart("That’s too easy to guess. Try another.")
+            restart(text.tooEasy)
         } else {
             first = symbols
             attempt += 1
         }
     }
 
-    private func restart(_ text: String) {
+    private func restart(_ reason: String) {
         first = nil
-        message = text
+        message = reason
         attempt += 1
-        AccessibilityNotification.Announcement(text).post()
+        AccessibilityNotification.Announcement(reason).post()
     }
 }
 #endif

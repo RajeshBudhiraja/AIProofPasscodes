@@ -15,6 +15,14 @@ public struct LockTheme: Sendable {
     /// Digits on the passcode pad.
     public var keyFont = Font.system(size: 32)
 
+    // MARK: Sizes
+
+    /// Width and height of a passcode or color key, in points. Three keys and the gaps between
+    /// them have to fit the screen. Keep it at 44 or more so keys are easy to hit.
+    public var keySize: CGFloat = 76
+    /// The widest the maze may get.
+    public var mazeMaxWidth: CGFloat = 380
+
     // MARK: Colors
 
     /// Buttons, and the line drawn through the maze.
@@ -95,20 +103,7 @@ extension EnvironmentValues {
     }
 }
 
-extension ClosedRange<Int> {
-    /// "4" or "4 to 8".
-    var text: String { lowerBound == upperBound ? "\(lowerBound)" : "\(lowerBound) to \(upperBound)" }
-}
-
 extension UnlockMethod {
-    var title: String {
-        switch self {
-        case .passcode: "Passcode"
-        case .colors: "Colors"
-        case .maze: "Maze route"
-        }
-    }
-
     var image: String {
         switch self {
         case .passcode: "circle.grid.3x3.fill"
@@ -118,10 +113,11 @@ extension UnlockMethod {
     }
 
     func explanation(_ configuration: AppLock.Configuration) -> String {
+        let text = configuration.text
         switch self {
-        case .passcode: "\(configuration.passcodeLength) digits. The keys move after every tap."
-        case .colors: "\(configuration.colorsLength) colors in an order you choose. Repeats are fine."
-        case .maze: "A route past \(configuration.mazeLength.text) flags. The maze changes after every stop."
+        case .passcode: return text.passcodeExplanation(configuration.passcodeLength)
+        case .colors: return text.colorsExplanation(configuration.colorsLength)
+        case .maze: return text.mazeExplanation(configuration.mazeLength)
         }
     }
 }

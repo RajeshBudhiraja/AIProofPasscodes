@@ -15,6 +15,7 @@ An app lock for SwiftUI whose secret cannot be worked out from how your fingers 
 - [Quick start](#quick-start)
 - [Settings](#settings)
 - [Theming](#theming)
+- [Text and translation](#text-and-translation)
 - [Using only the pad](#using-only-the-pad)
 - [What it does not protect against](#what-it-does-not-protect-against)
 - [How it works](#how-it-works)
@@ -44,8 +45,8 @@ Here the keys, colors, flags and maze change after every pick, so a finger's pos
 
 - **Four ways to unlock.** Face ID or Touch ID first, then a passcode, a color sequence or a maze route.
 - **One modifier to add it.** It covers the whole app, including sheets and the app switcher.
-- **Slows down guessing.** After five wrong tries, users wait 30 seconds, then 1, 5, 15 and 60 minutes.
-- **Themeable.** Replace the fonts, colors, tints and symbols.
+- **Slows down guessing.** After five wrong tries, users wait 30 seconds, then 1, 5, 15 and 60 minutes. You can change both.
+- **Configurable.** Set the lengths, limits, fonts, colors, symbols, sizes and every text.
 - **No dependencies.** Only Apple frameworks.
 
 | Method | Secret | Possible secrets |
@@ -108,12 +109,23 @@ let lock = AppLock(configuration: configuration)
 | `passcodeLength` | `6` | Digits in a new passcode, 4 to 12. Saved passcodes keep their length |
 | `colorsLength` | `6` | Colors in a new secret, 4 to 8 |
 | `mazeLength` | `4...8` | Flags in a new route, within 4 to 8. `4...4` asks for exactly 4 |
+| `attemptLimit` | 5 tries, then 30 s to 60 min | Wrong tries before a wait, and how long each wait is |
 | `usesBiometrics` | `true` | Offers Face ID or Touch ID first |
 | `isRequired` | `true` | When `false`, the app stays open until you call `startSetup()` |
 | `relockAfter` | `0` | Seconds the app may spend in the background before it locks |
 | `showsPickedColors` | `true` | Shows the colors picked so far. When `false`, shows dots |
 | `shuffle` | `.everyTap` | `.everyAttempt` is faster to use but shows an observer which symbols repeat |
+| `hidesWhileRecorded` | `true` | Hides the pads while the screen is recorded or mirrored |
+| `text` | English | [Every text](#text-and-translation) shown or spoken |
 | `keychainService` | bundle ID | Where the secret is stored in the Keychain |
+
+Change the limit on wrong tries, for example to three tries and then one minute every time:
+
+```swift
+configuration.attemptLimit = AttemptLimit(freeTries: 3, waits: [60])
+```
+
+`AttemptLimit.none` turns it off. Short secrets can then be guessed by trying them all.
 
 Control the lock from your own settings screen:
 
@@ -142,19 +154,43 @@ ContentView().appLock(lock, theme: theme)
 
 `theme.onTint` is the text on buttons filled with `tint`. It is white by default, so set a dark color if your tint is light.
 
+`theme.keySize` and `theme.mazeMaxWidth` set how big the pads are.
+
+## Text and translation
+
+Everything the lock shows or speaks is in `LockText`, in English by default. Change what you need:
+
+```swift
+var text = LockText()
+text.unlockPasscode = String(localized: "Enter your PIN")
+text.wait = { seconds in String(localized: "Try again in \(seconds) seconds") }
+configuration.text = text
+```
+
+The names VoiceOver uses for colors and flags are in `theme.colors` and `theme.flags`.
+
 ## Using only the pad
 
 If your app already has a lock, such as a PIN for a private folder, keep it and replace only its keypad:
 
 ```swift
-SecretPad(method: .passcode, lengths: 4...4, theme: theme) { digits in
+let limiter = AttemptLimiter(keychainService: "com.example.app.folder-pin")
+
+SecretPad(method: .passcode, lengths: 4...4, limiter: limiter, theme: theme) { digits in
     // [Int], for example [1, 2, 3, 4]
-    if !myLock.unlock(with: digits) { attempt += 1 }
+    guard limiter.beginTry() else { return }
+    if myLock.unlock(with: digits) {
+        limiter.succeeded()
+    } else {
+        attempt += 1
+    }
 }
 .id(attempt)  // a new id starts the pad again
 ```
 
-A bare pad only collects input. Saving the secret, limiting wrong tries and hiding the pad while the screen is recorded are up to your app.
+The limiter counts wrong tries in the Keychain, and the pad shows a countdown while users have to wait. Without a limiter, tries are unlimited. The pad also hides itself while the screen is recorded.
+
+Saving and checking the secret is up to your app. If a second secret opens a decoy, call `limiter.undoTry()` for it instead of `succeeded()`, so that it can't be used to clear the count.
 
 ## What it does not protect against
 
@@ -177,11 +213,10 @@ Good to know:
 
 - The Keychain survives deleting an app, so a reinstalled app asks for the old secret.
 - VoiceOver users pick maze flags by activating them instead of drawing. VoiceOver speaks each symbol aloud, so headphones are a good idea.
-- The lock screens are in English only for now.
 
 ## Contributing
 
-Issues and pull requests are welcome. Translations, and tests against real hand-tracking models, would help most.
+Issues and pull requests are welcome. Tests against real hand-tracking models would help most.
 
 Run the unit tests and the simulated attacker:
 

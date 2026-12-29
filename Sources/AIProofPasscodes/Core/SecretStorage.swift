@@ -16,12 +16,13 @@ struct KeychainError: Error {
 /// Keeps the record in the Keychain, on this device only, readable only while it is unlocked.
 struct KeychainStorage: SecretStorage {
     let service: String
+    var account = "app-lock"
 
     private var query: [CFString: Any] {
         [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,
-            kSecAttrAccount: "app-lock",
+            kSecAttrAccount: account,
             kSecUseDataProtectionKeychain: true,
         ]
     }

@@ -25,9 +25,10 @@ struct Biometrics: Sendable {
 
     /// Nil when biometrics cannot be used right now.
     var available: @Sendable () -> Kind?
-    var authenticate: @Sendable () async -> Bool
+    /// Receives the reason to show.
+    var authenticate: @Sendable (String) async -> Bool
 
-    static let none = Biometrics(available: { nil }, authenticate: { false })
+    static let none = Biometrics(available: { nil }, authenticate: { _ in false })
 
     static let device = Biometrics(
         available: {
@@ -42,11 +43,11 @@ struct Biometrics: Sendable {
             default: return nil
             }
         },
-        authenticate: {
+        authenticate: { reason in
             let context = LAContext()
             context.localizedFallbackTitle = ""
             return (try? await context.evaluatePolicy(
-                .deviceOwnerAuthenticationWithBiometrics, localizedReason: "Unlock the app"
+                .deviceOwnerAuthenticationWithBiometrics, localizedReason: reason
             )) ?? false
         }
     )
