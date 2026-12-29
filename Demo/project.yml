@@ -1,0 +1,35 @@
+name: AIProofPasscodesDemo
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  AIProofPasscodes:
+    path: ..
+targets:
+  AIProofPasscodesDemo:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    dependencies:
+      - package: AIProofPasscodes
+    settings:
+      SWIFT_VERSION: "6.0"
+      TARGETED_DEVICE_FAMILY: "1,2"
+      GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_KEY_NSFaceIDUsageDescription: Unlock the demo without typing.
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      INFOPLIST_KEY_CFBundleDisplayName: Lock Demo
+    scheme:
+      testTargets:
+        - name: AIProofPasscodesDemoUITests
+          parallelizable: true
+  AIProofPasscodesDemoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: AIProofPasscodesDemo
+    settings:
+      SWIFT_VERSION: "6.0"
+      GENERATE_INFOPLIST_FILE: YES

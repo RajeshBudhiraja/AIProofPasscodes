@@ -1,32 +1,15 @@
-// swift-tools-version: 6.4
-// The swift-tools-version declares the minimum version of Swift required to build this package.
-
+// swift-tools-version: 6.0
 import PackageDescription
 
 let package = Package(
     name: "AIProofPasscodes",
+    // The lock UI is iOS only. macOS is listed so the core can be tested with `swift test`.
+    platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
-        // Products define the executables and libraries a package produces, making them visible to other packages.
-        .library(
-            name: "AIProofPasscodes",
-            targets: ["AIProofPasscodes"]
-        ),
+        .library(name: "AIProofPasscodes", targets: ["AIProofPasscodes"]),
     ],
     targets: [
-        // Targets are the basic building blocks of a package, defining a module or a test suite.
-        // Targets can depend on other targets in this package and products from dependencies.
-        .target(
-            name: "AIProofPasscodes",
-            swiftSettings: [
-                .enableUpcomingFeature("ApproachableConcurrency"),
-            ],
-        ),
-        .testTarget(
-            name: "AIProofPasscodesTests",
-            dependencies: ["AIProofPasscodes"],
-            swiftSettings: [
-                .enableUpcomingFeature("ApproachableConcurrency"),
-            ],
-        ),
+        .target(name: "AIProofPasscodes"),
+        .testTarget(name: "AIProofPasscodesTests", dependencies: ["AIProofPasscodes"]),
     ]
 )
