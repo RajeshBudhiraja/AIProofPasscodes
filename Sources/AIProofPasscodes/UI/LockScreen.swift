@@ -37,7 +37,10 @@ struct LockScreen: View {
                 } description: {
                     Text("Your saved unlock method could not be read.")
                 } actions: {
-                    Button("Try again") { lock.reload() }.buttonStyle(.borderedProminent)
+                    Button { lock.reload() } label: {
+                        Text("Try again").foregroundStyle(activity.theme.onTint)
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
             }
         }
@@ -108,6 +111,7 @@ private struct UnlockView: View {
                     method: method,
                     lengths: lock.secretLength...lock.secretLength,
                     configuration: lock.configuration,
+                    optionalTheme: nil,
                     onComplete: submit
                 )
                 .id(attempt)
@@ -179,7 +183,7 @@ private struct SetupView: View {
                             Image(systemName: option.image).font(.title2).frame(width: 36)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(option.title).fontWeight(.semibold)
-                                Text(option.explanation(passcodeLength: lock.configuration.passcodeLength))
+                                Text(option.explanation(lock.configuration))
                                     .font(theme.captionFont).foregroundStyle(theme.secondaryText)
                             }
                             Spacer(minLength: 0)
@@ -212,8 +216,9 @@ private struct SetupView: View {
             SecretPad(
                 method: method,
                 lengths: first.map { $0.count...$0.count }
-                    ?? method.allowedLengths(passcodeLength: lock.configuration.passcodeLength),
-                configuration: lock.configuration
+                    ?? lock.configuration.lengths(for: method),
+                configuration: lock.configuration,
+                optionalTheme: nil
             ) { didEnter($0, method: method) }
                 .id(attempt)
                 .disabled(lock.isChecking)
@@ -224,9 +229,9 @@ private struct SetupView: View {
         switch (method, first == nil) {
         case (.passcode, true): "Create a passcode"
         case (.passcode, false): "Enter it again"
-        case (.colors, true): "Tap 6 colors"
+        case (.colors, true): "Tap \(lock.configuration.colorsLength) colors"
         case (.colors, false): "Tap them again, in order"
-        case (.maze, true): "Pick 4 to 8 flags"
+        case (.maze, true): "Pick \(lock.configuration.mazeLength.text) flags"
         case (.maze, false): "Draw the same route again"
         }
     }

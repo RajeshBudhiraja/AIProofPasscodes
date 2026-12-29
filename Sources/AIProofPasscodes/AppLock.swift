@@ -12,6 +12,11 @@ public final class AppLock {
         public var methods: [UnlockMethod]
         /// Digits in a new passcode, 4 to 12. Passcodes that are already saved keep their length.
         public var passcodeLength: Int
+        /// Colors in a new secret, 4 to 8. Saved secrets keep their length.
+        public var colorsLength = 6
+        /// Flags in a new maze route, within 4 to 8. With a single length such as `4...4`,
+        /// the route is finished at the last flag and needs no button. Saved routes keep their length.
+        public var mazeLength = 4...8
         public var usesBiometrics = true
         public var shuffle = KeyShuffle.everyTap
         /// Shows each color as it is picked. Easier to follow, but anyone who can see the
@@ -29,6 +34,15 @@ public final class AppLock {
         public init(methods: [UnlockMethod] = UnlockMethod.allCases, passcodeLength: Int = 6) {
             self.methods = methods
             self.passcodeLength = passcodeLength
+        }
+
+        /// The lengths a new secret may have.
+        public func lengths(for method: UnlockMethod) -> ClosedRange<Int> {
+            switch method {
+            case .passcode: passcodeLength...passcodeLength
+            case .colors: colorsLength...colorsLength
+            case .maze: mazeLength
+            }
         }
     }
 
@@ -80,6 +94,8 @@ public final class AppLock {
     init(configuration: Configuration, vault: SecretVault, biometrics: Biometrics) {
         precondition(!configuration.methods.isEmpty, "AppLock needs at least one unlock method")
         precondition((4...12).contains(configuration.passcodeLength), "passcodeLength must be 4 to 12")
+        precondition((4...8).contains(configuration.colorsLength), "colorsLength must be 4 to 8")
+        precondition(configuration.mazeLength.lowerBound >= 4 && configuration.mazeLength.upperBound <= 8, "mazeLength must be within 4 to 8")
         self.configuration = configuration
         self.vault = vault
         self.biometrics = biometrics
@@ -188,7 +204,7 @@ public final class AppLock {
 
     /// Saves a new secret and opens the app. Returns false if it could not be saved.
     func save(_ symbols: [Int], method: UnlockMethod) async -> Bool {
-        let allowed = method.allowedLengths(passcodeLength: configuration.passcodeLength)
+        let allowed = configuration.lengths(for: method)
         guard state == .settingUp, !isChecking, configuration.methods.contains(method),
               allowed.contains(symbols.count), !method.isTooEasy(symbols) else { return false }
         isChecking = true

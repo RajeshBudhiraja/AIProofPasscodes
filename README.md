@@ -8,15 +8,31 @@ An app lock for SwiftUI whose secret cannot be worked out from how your fingers 
 |:---:|:---:|:---:|:---:|
 | ![Setup screen listing passcode, colors and maze route](docs/setup.png) | ![Nine colored keys with three picks shown above them](docs/colors.png) | ![A maze with seven flags](docs/maze.png) | ![A dark themed keypad with digits in random order](docs/themed.png) |
 
+- [Apps using this](#apps-using-this)
 - [Why](#why)
 - [Features](#features)
 - [Install](#install)
 - [Quick start](#quick-start)
 - [Settings](#settings)
 - [Theming](#theming)
+- [Using only the pad](#using-only-the-pad)
 - [What it does not protect against](#what-it-does-not-protect-against)
 - [How it works](#how-it-works)
 - [Contributing](#contributing)
+
+## Apps using this
+
+### [SwipeVault](https://apps.apple.com/app/id6805652711)
+
+A photo cleaner with a private vault for photos, files and emails. People unlock it with a PIN, four colors or a four-flag maze route. SwipeVault keeps its own lock and uses [only the pad](#using-only-the-pad), with its own fonts and colors. Coming in the next update.
+
+| PIN | Colors | Maze route |
+|:---:|:---:|:---:|
+| ![SwipeVault's keypad with digits in random order](docs/swipevault-pin.png) | ![SwipeVault's color pad with two of four colors picked](docs/swipevault-colors.png) | ![SwipeVault's maze with seven flags](docs/swipevault-maze.png) |
+
+[Download SwipeVault on the App Store](https://apps.apple.com/app/id6805652711)
+
+Using it in your app? Open a pull request to add it here.
 
 ## Why
 
@@ -35,7 +51,7 @@ Here the keys, colors, flags and maze change after every pick, so a finger's pos
 | Method | Secret | Possible secrets |
 |---|---|---|
 | Passcode | 4 to 12 digits, 6 by default | 1,000,000 at 6 digits |
-| Colors | 6 picks from 9 colors, in order | 531,441 |
+| Colors | 4 to 8 picks from 9 colors, in order, 6 by default | 531,441 at 6 picks, 6,561 at 4 |
 | Maze route | 4 to 8 stops at 7 flags, in order | 2,401 at 4 stops, 16,807 at 5 |
 
 ## Install
@@ -90,6 +106,8 @@ let lock = AppLock(configuration: configuration)
 |---|---|---|
 | `methods` | all three | Methods users can choose from. With one, the choice is skipped |
 | `passcodeLength` | `6` | Digits in a new passcode, 4 to 12. Saved passcodes keep their length |
+| `colorsLength` | `6` | Colors in a new secret, 4 to 8 |
+| `mazeLength` | `4...8` | Flags in a new route, within 4 to 8. `4...4` asks for exactly 4 |
 | `usesBiometrics` | `true` | Offers Face ID or Touch ID first |
 | `isRequired` | `true` | When `false`, the app stays open until you call `startSetup()` |
 | `relockAfter` | `0` | Seconds the app may spend in the background before it locks |
@@ -121,6 +139,22 @@ ContentView().appLock(lock, theme: theme)
 ```
 
 `theme.colors` needs exactly 9 entries and `theme.flags` needs 7. Secrets are saved by position in these lists, so once your app has users, restyle entries in place and don't reorder them. Give each entry its own shape so that people who can't tell the colors apart can still use them.
+
+`theme.onTint` is the text on buttons filled with `tint`. It is white by default, so set a dark color if your tint is light.
+
+## Using only the pad
+
+If your app already has a lock, such as a PIN for a private folder, keep it and replace only its keypad:
+
+```swift
+SecretPad(method: .passcode, lengths: 4...4, theme: theme) { digits in
+    // [Int], for example [1, 2, 3, 4]
+    if !myLock.unlock(with: digits) { attempt += 1 }
+}
+.id(attempt)  // a new id starts the pad again
+```
+
+A bare pad only collects input. Saving the secret, limiting wrong tries and hiding the pad while the screen is recorded are up to your app.
 
 ## What it does not protect against
 

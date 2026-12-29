@@ -1,7 +1,7 @@
 #if os(iOS)
 import SwiftUI
 
-/// The look of the lock screens. Change what you need and pass it to `.appLock(_:theme:)`.
+/// The look of the lock screens. Change what you need and pass it to `.appLock(_:theme:)` or `SecretPad`.
 ///
 ///     var theme = LockTheme()
 ///     theme.tint = .purple
@@ -19,6 +19,8 @@ public struct LockTheme: Sendable {
 
     /// Buttons, and the line drawn through the maze.
     public var tint = Color.accentColor
+    /// Text on a button filled with `tint`. Use a dark color with a light tint.
+    public var onTint = Color.white
     public var background = Color(.systemBackground)
     public var text = Color.primary
     public var secondaryText = Color.secondary
@@ -93,6 +95,11 @@ extension EnvironmentValues {
     }
 }
 
+extension ClosedRange<Int> {
+    /// "4" or "4 to 8".
+    var text: String { lowerBound == upperBound ? "\(lowerBound)" : "\(lowerBound) to \(upperBound)" }
+}
+
 extension UnlockMethod {
     var title: String {
         switch self {
@@ -110,11 +117,11 @@ extension UnlockMethod {
         }
     }
 
-    func explanation(passcodeLength: Int) -> String {
+    func explanation(_ configuration: AppLock.Configuration) -> String {
         switch self {
-        case .passcode: "\(passcodeLength) digits. The keys move after every tap."
-        case .colors: "6 colors in an order you choose. Repeats are fine."
-        case .maze: "A route past 4 or more flags. The maze changes after every stop."
+        case .passcode: "\(configuration.passcodeLength) digits. The keys move after every tap."
+        case .colors: "\(configuration.colorsLength) colors in an order you choose. Repeats are fine."
+        case .maze: "A route past \(configuration.mazeLength.text) flags. The maze changes after every stop."
         }
     }
 }

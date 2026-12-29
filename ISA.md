@@ -108,6 +108,7 @@ A Swift package whose keypad makes tap positions statistically independent of th
 - 2026-12-29: Single-flag mazes and unordered colors were dropped. They allow 7 and 126 secrets.
 - 2026-12-29: Picked colors are visible by default, as requested. `showsPickedColors = false` turns this off.
 - 2026-12-29: The lock window is one level above normal, not above alerts, so its theme controls the status bar.
+- 2026-12-29: `SecretPad` is public for apps that already have a lock. It only collects input; `.appLock` stays the full solution.
 
 ## Changelog
 

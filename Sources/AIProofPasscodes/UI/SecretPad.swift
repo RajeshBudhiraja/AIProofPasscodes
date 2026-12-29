@@ -1,21 +1,65 @@
 #if os(iOS)
 import SwiftUI
 
-/// Enters one secret with the given method, then calls `onComplete`.
+/// Just the pad, for apps that already have a lock of their own.
+///
+/// It enters one secret with the given method, then calls `onComplete` with the symbols picked:
+/// digits for a passcode, positions in `LockTheme.colors` or `LockTheme.flags` otherwise.
 /// Give it a new `id` to start again.
-struct SecretPad: View {
+///
+/// It stores nothing, checks nothing, doesn't limit wrong tries and doesn't hide itself while the
+/// screen is recorded. `.appLock(_:)` does all of that; with a bare pad it is up to the app.
+public struct SecretPad: View {
     let method: UnlockMethod
     let lengths: ClosedRange<Int>
     let configuration: AppLock.Configuration
+    let theme: LockTheme?
     let onComplete: ([Int]) -> Void
+    @Environment(\.lockTheme) private var inheritedTheme
 
-    var body: some View {
-        switch method {
-        case .passcode, .colors:
-            KeyPad(method: method, length: lengths.upperBound, configuration: configuration, onComplete: onComplete)
-        case .maze:
-            MazePad(lengths: lengths, onComplete: onComplete)
+    /// - Parameters:
+    ///   - lengths: How many symbols to enter. A maze with a range shows a Finish button, enabled
+    ///     once the lower bound is reached. The passcode and color pads finish at the upper bound.
+    ///   - configuration: Only `shuffle` and `showsPickedColors` are used.
+    public init(
+        method: UnlockMethod,
+        lengths: ClosedRange<Int>,
+        configuration: AppLock.Configuration = AppLock.Configuration(),
+        theme: LockTheme = LockTheme(),
+        onComplete: @escaping ([Int]) -> Void
+    ) {
+        theme.validate()
+        self.init(method: method, lengths: lengths, configuration: configuration, optionalTheme: theme, onComplete: onComplete)
+    }
+
+    /// Without a theme, the pad uses the one the lock screen put in the environment.
+    init(
+        method: UnlockMethod,
+        lengths: ClosedRange<Int>,
+        configuration: AppLock.Configuration,
+        optionalTheme: LockTheme?,
+        onComplete: @escaping ([Int]) -> Void
+    ) {
+        self.method = method
+        self.lengths = lengths
+        self.configuration = configuration
+        theme = optionalTheme
+        self.onComplete = onComplete
+    }
+
+    public var body: some View {
+        let theme = theme ?? inheritedTheme
+        Group {
+            switch method {
+            case .passcode, .colors:
+                KeyPad(method: method, length: lengths.upperBound, configuration: configuration, onComplete: onComplete)
+            case .maze:
+                MazePad(lengths: lengths, onComplete: onComplete)
+            }
         }
+        .font(theme.bodyFont)
+        .tint(theme.tint)
+        .environment(\.lockTheme, theme)
     }
 }
 
@@ -171,7 +215,8 @@ private struct MazePad: View {
                         .position(center(of: entry.position, cell: cell))
                 }
                 .contentShape(.rect)
-                .gesture(DragGesture(minimumDistance: 0)
+                // Ahead of any scroll view or sheet around the pad, which would steal the drag.
+                .highPriorityGesture(DragGesture(minimumDistance: 0)
                     .onChanged { follow($0.location, cell: cell) }
                     .onEnded { drag in
                         follow(drag.location, cell: cell)
@@ -185,9 +230,13 @@ private struct MazePad: View {
                 .font(theme.captionFont)
                 .foregroundStyle(theme.secondaryText)
             if lengths.lowerBound < lengths.upperBound {
-                Button("Done") { onComplete(entry.stops) }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(entry.stops.count < lengths.lowerBound || entry.isComplete)
+                let isDisabled = entry.stops.count < lengths.lowerBound || entry.isComplete
+                // Not "Done", which apps often use for closing the screen the pad is on.
+                Button { onComplete(entry.stops) } label: {
+                    Text("Finish route").foregroundStyle(isDisabled ? theme.secondaryText : theme.onTint)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(isDisabled)
             }
         }
         .sensoryFeedback(.selection, trigger: entry.stops.count)

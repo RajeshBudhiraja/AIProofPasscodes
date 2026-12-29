@@ -35,6 +35,14 @@ struct LockTests {
         #expect(lock.state == .unlocked)
     }
 
+    @Test func colorAndMazeLengthsAreConfigurable() async {
+        let lock = makeLock { $0.colorsLength = 4; $0.mazeLength = 4...4 }
+        #expect(await !lock.save([0, 1, 2, 3, 4], method: .maze))
+        #expect(await !lock.save([0, 1, 2, 3, 4, 5], method: .colors))
+        #expect(await lock.save([0, 1, 2, 3], method: .colors))
+        #expect(lock.secretLength == 4)
+    }
+
     @Test(arguments: [4, 6, 12])
     func passcodeLengthIsConfigurable(length: Int) async {
         let code = [2, 8, 0, 5, 1, 9, 9, 3, 7, 4, 6, 6]

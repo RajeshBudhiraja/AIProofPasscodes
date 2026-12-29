@@ -103,10 +103,10 @@ final class MazeUITests: LockTestCase {
         let route = ["Sun flag", "Bolt flag", "Moon flag", "Sun flag"]
         choose("Maze route")
         expect("Pick 4 to 8 flags")
-        XCTAssertFalse(app.buttons["Done"].isEnabled)
+        XCTAssertFalse(app.buttons["Finish route"].isEnabled)
         try draw(route, mazeFrame: mazeFrame())
-        XCTAssertTrue(app.buttons["Done"].isEnabled)
-        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Finish route"].isEnabled)
+        app.buttons["Finish route"].tap()
         expect("Draw the same route again")
         try draw(route, mazeFrame: mazeFrame())
         expect("Savings goal")
